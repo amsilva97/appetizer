@@ -10,6 +10,7 @@ import { SpacingFields, YamlTab } from "@/components/widgets/shared-fields";
 import { normalizeAppConfig } from "@/lib/widget-config";
 import { resolveSpacing } from "@/types/spacing";
 import WidgetPermissionsFields from "@/components/widgets/widget-permissions-fields";
+import IconPicker from "@/components/widgets/icon-picker";
 import type { Permission } from "@/types/permissions";
 
 type Tab = "display" | "visuals" | "connection" | "feed" | "yaml" | "permissions";
@@ -81,12 +82,19 @@ export default function AppWidgetFields({ value, onChange, keyNames = [], permis
             onChange={(v) => onChange({ ...value, logoView: v as AppWidgetConfig["logoView"] })}
           />
           {value.logoView !== "none" && (
-            <TextInput
-              label="Logo URL"
-              value={value.logoUrl ?? ""}
-              placeholder="https://example.com/icon.png"
-              onChange={(logoUrl) => onChange({ ...value, logoUrl })}
-            />
+            <>
+              <TextInput
+                label="Logo URL"
+                value={value.logoUrl ?? ""}
+                placeholder="https://example.com/icon.png"
+                onChange={(logoUrl) => onChange({ ...value, logoUrl })}
+              />
+              <IconPicker
+                title={value.title}
+                current={value.logoUrl}
+                onPick={(logoUrl) => onChange({ ...value, logoUrl })}
+              />
+            </>
           )}
           {value.logoView === "full" && (
             <>
