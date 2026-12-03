@@ -8,40 +8,7 @@ import FeedView from "@/components/widgets/feed-view";
 import { useCurrentPage } from "@/lib/page-context";
 import CoverImage from "@/components/widgets/cover-image";
 
-// ─── Ping hook ────────────────────────────────────────────────────────────────
-
-type PingStatus = "checking" | "online" | "offline";
-
-function usePing(url: string | undefined, intervalSec: number): PingStatus | null {
-  // Results are tagged with the url they're for, so a new url reads as
-  // "checking" until its first answer, without resetting state in the effect.
-  const [result, setResult] = useState<{ url: string; status: PingStatus } | null>(null);
-
-  useEffect(() => {
-    if (!url) return;
-    let alive = true;
-
-    async function check() {
-      const ctrl = new AbortController();
-      const t = setTimeout(() => ctrl.abort(), 5000);
-      try {
-        await fetch(url!, { method: "HEAD", mode: "no-cors", cache: "no-store", signal: ctrl.signal });
-        if (alive) setResult({ url: url!, status: "online" });
-      } catch {
-        if (alive) setResult({ url: url!, status: "offline" });
-      } finally {
-        clearTimeout(t);
-      }
-    }
-
-    check();
-    const id = setInterval(check, intervalSec * 1000);
-    return () => { alive = false; clearInterval(id); };
-  }, [url, intervalSec]);
-
-  if (!url) return null;
-  return result?.url === url ? result.status : "checking";
-}
+import { usePing, type PingResult } from "@/components/widgets/use-ping";
 
 // ─── Feed hook ─────────────────────────────────────────────────────────────────
 
@@ -119,11 +86,19 @@ function seedColor(title: string) {
   return PALETTE[(title.charCodeAt(0) || 65) % PALETTE.length];
 }
 
-function Dot({ status }: { status: PingStatus }) {
+function Dot({ status }: { status: PingResult }) {
   const cls =
-    status === "checking" ? "bg-white/40 animate-pulse" :
-    status === "online"   ? "bg-emerald-400" : "bg-red-400";
-  return <span className={`inline-block w-1.5 h-1.5 rounded-full shrink-0 ${cls}`} />;
+    status.status === "checking" ? "bg-white/40 animate-pulse" :
+    status.status === "online"   ? "bg-emerald-400" :
+    status.status === "error"    ? "bg-amber-400" : "bg-red-400";
+  return (
+    <span
+      role="img"
+      aria-label={status.detail}
+      title={status.detail}
+      className={`inline-block w-1.5 h-1.5 rounded-full shrink-0 ${cls}`}
+    />
+  );
 }
 
 function SpinnerIcon() {
@@ -180,7 +155,7 @@ function stopLinkClicks(e: MouseEvent): void {
 export default function AppWidget({ config, widgetId, onClick, fillAxis }: Props) {
   const page = useCurrentPage();
   const pingUrl = config.ping ? (config.pingUrl || config.url) || undefined : undefined;
-  const ping = usePing(pingUrl, config.pingInterval);
+  const ping = usePing(pingUrl, config.pingInterval, page, widgetId);
   const { logoView, openUrl } = config;
   // Full cover and compact cards have no room for a feed, so they don't poll one either.
   const drawsFeed = logoView === "icon" || logoView === "none";

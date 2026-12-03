@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { join } from "path";
 import * as yaml from "js-yaml";
 import { parseIpEntry } from "@/lib/auth/ip";
+import { DEFAULT_SEARCH_SETTINGS, parseSearchSettings, type SearchSettings } from "@/lib/search";
 
 const DATA_DIR = join(process.cwd(), "data");
 const SETTINGS_PATH = join(DATA_DIR, "settings.yaml");
@@ -16,11 +17,14 @@ export interface AdminIpAllowlist {
 export interface AppSettings {
   forceLogin: boolean;
   adminIpAllowlist: AdminIpAllowlist;
+  /** Search bar's web search engine. */
+  search: SearchSettings;
 }
 
 const DEFAULTS: AppSettings = {
   forceLogin: true,
   adminIpAllowlist: { enabled: false, entries: [] },
+  search: DEFAULT_SEARCH_SETTINGS,
 };
 
 function parseAllowlist(raw: unknown): AdminIpAllowlist {
@@ -41,6 +45,7 @@ export function readSettings(): AppSettings {
     return {
       forceLogin: typeof obj.forceLogin === "boolean" ? obj.forceLogin : DEFAULTS.forceLogin,
       adminIpAllowlist: parseAllowlist(obj.adminIpAllowlist),
+      search: parseSearchSettings(obj.search),
     };
   } catch {
     return structuredClone(DEFAULTS);

@@ -5,6 +5,7 @@ import BackgroundRenderer from "@/components/background-renderer";
 import CanvasMenu, { type ContextItem } from "@/components/canvas-menu";
 import EditorPanel from "@/components/editor-panel";
 import Toolbar from "@/components/toolbar";
+import SearchPalette, { useSearchHotkey } from "@/components/search-palette";
 import AppWidget from "@/components/widgets/app-widget";
 import LayoutWidget from "@/components/widgets/layout-widget";
 import { PageContext } from "@/lib/page-context";
@@ -97,11 +98,14 @@ export default function Home() {
   const [mobileConfig, setMobileConfig] = useState<MobileConfig>(DEFAULT_MOBILE);
   const [mobileEnabled, setMobileEnabled] = useState(false);
   const [mobileEditorOpen, setMobileEditorOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const openSearch = useCallback(() => setSearchOpen(true), []);
 
   const draft = useWidgetDraft(widgets, editingId, updateWidget);
   const viewWidgets = draft.viewWidgets;
 
   const [loaded, setLoaded] = useState(false);
+  useSearchHotkey(openSearch, loaded);
   const dragRef = useRef<DragState | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const currentPageRef = useRef<string>("");
@@ -477,7 +481,10 @@ export default function Home() {
         mobileEditorOpen={mobileEditorOpen}
         onMobileEditorToggle={canEdit && editMode ? () => setMobileEditorOpen((o) => !o) : undefined}
         mobileEnabled={mobileEnabled}
+        onOpenSearch={loaded ? openSearch : undefined}
       />
+
+      <SearchPalette open={searchOpen} onClose={() => setSearchOpen(false)} />
 
       {/* Layout widgets — only root layouts, fill canvas below toolbar. Hidden while the phone view is showing. */}
       {!showMobileView && viewWidgets.filter((w) => w.type === "layout" && !w.parentId).map((w) => (

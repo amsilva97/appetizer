@@ -5,6 +5,7 @@ import { readSettings, writeSettings } from "@/lib/auth/settings";
 import { actionGuard } from "@/lib/auth/action-guard";
 import { checkGrantAdmin } from "@/lib/auth/grants";
 import { ipMatches, parseIpEntry } from "@/lib/auth/ip";
+import { isValidSearchTemplate, parseSearchSettings, SEARCH_ENGINES } from "@/lib/search";
 
 export interface SettingsActionState {
   error?: string;
@@ -67,4 +68,25 @@ export async function updateAllowlistAction(
   writeSettings({ ...readSettings(), adminIpAllowlist: { enabled, entries } });
   revalidatePath("/admin/settings");
   return { success: enabled ? `Allowlist on with ${entries.length} entr${entries.length === 1 ? "y" : "ies"}` : "Allowlist saved (off)" };
+}
+
+/** Which web search the search bar falls back to. */
+export async function updateSearchAction(
+  _prev: SettingsActionState,
+  formData: FormData
+): Promise<SettingsActionState> {
+  const { error } = await actionGuard("settings:update");
+  if (error) return { error };
+
+  const engine = (formData.get("engine") as string | null) ?? "";
+  const customUrl = ((formData.get("customUrl") as string | null) ?? "").trim();
+  const known = SEARCH_ENGINES.find((e) => e.id === engine);
+  if (!known) return { error: "Pick a search engine" };
+  if (engine === "custom" && !isValidSearchTemplate(customUrl)) {
+    return { error: "The custom URL must start with http:// or https:// and contain %s where the search goes" };
+  }
+
+  writeSettings({ ...readSettings(), search: parseSearchSettings({ engine, customUrl }) });
+  revalidatePath("/admin/settings");
+  return { success: engine === "none" ? "Web search is off" : `Searching with ${known.label}` };
 }

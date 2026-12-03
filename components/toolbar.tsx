@@ -9,6 +9,7 @@ import { TOOLBAR_DEFAULTS } from "@/types/toolbar";
 import { GearIcon, PlusIcon } from "@/components/toolbar-icons";
 import { GUEST_NAME, signOut } from "@/lib/auth/client";
 import ProfileMenu from "@/components/profile-menu";
+import { SearchIcon } from "@/components/search-palette";
 import PagePicker from "@/components/mobile/page-picker";
 
 // ─── ClientPortal ─────────────────────────────────────────────────────────────
@@ -284,6 +285,8 @@ interface ToolbarProps {
   mobileEnabled?: boolean;
   /** Phone view: show only the current page's name (tap to pick another) instead of tabs. */
   phone?: boolean;
+  /** Opens the search bar. */
+  onOpenSearch?: () => void;
 }
 
 export default function Toolbar({
@@ -306,6 +309,7 @@ export default function Toolbar({
   onMobileEditorToggle,
   mobileEnabled,
   phone = false,
+  onOpenSearch,
 }: ToolbarProps) {
   const editing = canEdit && editMode;
   const showTabs = !phone && (pages.length > 1 || (editing && pages.length >= 1));
@@ -451,6 +455,18 @@ export default function Toolbar({
         {!showTabs && !phone && <div className="flex-1" />}
 
         <div className="flex items-center gap-2 shrink-0">
+          {onOpenSearch && (
+            <button
+              type="button"
+              onClick={onOpenSearch}
+              title="Search (/ or Ctrl K)"
+              aria-label="Search"
+              className="flex items-center justify-center w-9 h-9 rounded-full border transition-all duration-200 hover:brightness-125"
+              style={btnStyle}
+            >
+              <SearchIcon size={15} />
+            </button>
+          )}
           <ProfileMenu
               username={loggedIn ? username ?? "" : GUEST_NAME}
               signedIn={!!loggedIn}

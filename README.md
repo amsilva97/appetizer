@@ -43,6 +43,7 @@ Setup is a one-time flow. Once an admin exists, `/setup` redirects to the homepa
 Sessions are managed with encrypted cookies (`iron-session`). The session secret is set via the `SESSION_SECRET` environment variable (see [Environment Variables](#environment-variables)).
 
 - **Login** — `/login`. Sign in with a username and password.
+- **Rate limiting** — failed sign-ins are slowed down. After 5 wrong passwords for the same username from the same address, that pair is locked out for 30 seconds, doubling with each further failure up to 15 minutes. Separately, one address can fail at most 20 times in 15 minutes across all usernames. A successful sign-in clears the count. Unknown usernames count the same as wrong passwords and take as long to answer, so the form doesn't reveal which accounts exist. Counts are kept in memory and reset when the server restarts. If requests pass through more than one proxy (for example Cloudflare and then nginx), set `TRUSTED_PROXIES` so the real client address is used instead of a proxy's (see [Environment Variables](#environment-variables)).
 - **Logout** — open the profile button in the toolbar and choose **Sign out**. The page reloads straight away: you land on the homepage as a guest, or on `/login` when Force Login is on.
 - **Session persistence** — sessions survive page reloads until the cookie expires or the user signs out.
 - **Disabled users** — if an admin disables your account, you are kicked out on the next request without waiting for session expiry.
@@ -95,7 +96,11 @@ Admins access `/admin/users` from the profile menu in the toolbar. From this pag
 
 ## Secret Keys
 
-Admins access `/admin/keys` from the profile menu in the toolbar. Keys are named secrets stored encrypted on disk. They are never exposed to the browser — only their names are returned by the API.
+Admins access `/admin/keys` from the profile menu in the toolbar. Keys are named secrets, encrypted on disk with AES-256-GCM in `data/keys.enc`. The encryption key is generated on first use and kept in `data/.key`; both files are readable only by the server's user. Keys are never exposed to the browser — only their names are returned by the API.
+
+Keep `data/.key` with your backups of `data/`: without it, `keys.enc` can't be read and the keys have to be entered again.
+
+**Upgrading from before v1.0:** older versions kept the keys themselves as plain `NAME=value` lines in `data/.key`. The first time the server reads keys after the upgrade, it moves them into `keys.enc` and replaces `.key` with the encryption key. Nothing needs to be done by hand.
 
 Keys are referenced in app widget feed headers using the `{KEY_NAME}` placeholder syntax (see [Feed tab](#feed-tab)).
 
@@ -109,6 +114,7 @@ The toolbar sits at the top of the screen. Its contents depend on your role:
 
 - **Appetizer mark** (top-left) — always visible.
 - **Page tabs** — shown when multiple pages exist, or when an admin is in edit mode. Click a tab to switch pages. See [Pages](#pages).
+- **Search button** — opens the [search bar](#search).
 - **Profile button** — a round button showing the first two characters of your username (for example **PN** for `pndadmin`), or **GU** for a guest. Clicking it opens a menu with:
   - who you are ("Signed in as …" or "Viewing as Guest")
   - **Edit layout** / **Stop editing** *(editors only)* — a dot on the button shows edit mode is on
@@ -139,6 +145,15 @@ Right-clicking anywhere on the toolbar opens the style editor (admin only). Chan
 - Blur — backdrop blur intensity (0–24 px)
 
 **Reset to defaults** — restores all values to the built-in defaults.
+
+### Search
+
+Press `/` (when you're not typing in a field) or `Ctrl K` / `⌘ K` anywhere, or click the search button in the toolbar.
+
+- Type to find apps on **every page you can see**, not just the current one. Matches on the title rank first (titles that start with what you typed beat ones that only contain it), then subtitle, page name and the app's address. Every word you type has to match.
+- `↑` / `↓` move, `Enter` opens the selected app in a new tab, `Esc` closes.
+- The last result searches the web for what you typed. Admins choose the engine under **Settings → Search**: DuckDuckGo (the default), Google, Bing, Brave Search, Startpage, a custom URL with `%s` where the search words go (for example a SearXNG instance), or off.
+- Apps hidden from you by page or widget permissions never appear.
 
 ### View Mode
 
@@ -393,6 +408,7 @@ An app shortcut card. Apps can be floating (draggable, positioned freely on the 
   - `full` — the logo fills the entire card as a background image, with the title overlaid at the top.
   - `compact` — the icon sits above the title, centred, like an app on a phone's home screen. The subtitle and feed are hidden.
 - **Logo URL** — URL of the image to use as the icon or cover. If the image fails to load or no URL is set, a colored block showing the first two letters of the title is used instead.
+- **Find an icon by name** — opens the icon library under the Logo URL field: about 4,800 icons for self-hosted apps from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons). It starts with a search for the app's title; type to search by name (spaces match dashes, so `home assistant` finds `home-assistant`) and click an icon to use it. The icon's jsDelivr CDN address goes into Logo URL, so browsers load it from the CDN.
 - **Image fit** *(full cover only)* — **Fill the card** crops the image to the card's shape; **Whole image** shows all of it over a blurred copy of itself, so a logo isn't cut off on a wide or tall card.
 - **Icon zoom** *(full cover only)* — scales the cover image, 50–300%.
 - **Offset X** *(full cover only)* — shifts the cover image horizontally, -100 to +100%.
@@ -408,8 +424,9 @@ An app shortcut card. Apps can be floating (draggable, positioned freely on the 
 **Connection tab:**
 - **URL** — the URL the app points to.
 - **Click to open URL** — toggle. When on, clicking the card opens the URL in a new tab.
-- **Show online status** — toggle. When on, a small dot appears next to the title: grey/pulsing while checking, green when reachable, red when offline.
-- **Ping URL** — the URL to ping for the status check. Defaults to the main URL if left blank.
+- **Show online status** — toggle. When on, a small dot appears next to the title: grey/pulsing while checking, green when the app answers, amber when it answers with a server error (HTTP 5xx), red when it doesn't answer at all (refused, unknown host, timed out after 5 seconds). Hover the dot for the details, e.g. `Online · HTTP 200 · 34 ms`.
+  The check runs **on the Appetizer server**, not in the visitor's browser. That means it sees real status codes, can check plain-http and LAN addresses from an https page, accepts self-signed certificates, and shows the right status to visitors outside your network. Any answer below 500 counts as up, including 401/403 from apps that want a login. Results are shared for 10 seconds, so many open screens don't multiply the checks, and checks pause while the tab is hidden.
+- **Ping URL** — the URL to check. Defaults to the main URL if left blank. It has to be reachable from the Appetizer server.
 - **Check every** — how often to re-check, in seconds, 10–300.
 
 **Feed tab:**
@@ -494,6 +511,8 @@ State is also automatically saved to the server on each change (debounced by 1 s
 | Variable | Required | Description |
 |---|---|---|
 | `SESSION_SECRET` | Yes | 32+ character string used to encrypt session cookies. Generate with `openssl rand -hex 32`. |
+| `TRUSTED_PROXIES` | No | Comma-separated IPs or CIDR ranges of reverse proxies in front of Appetizer. Their `X-Forwarded-For` entries are skipped when working out the client address, which the admin IP allowlist and login rate limiting use. Not needed with a single proxy that appends the client address. |
+| `ADMIN_IP_ALLOWLIST` | No | Set to `off` to stop enforcing the admin IP allowlist, if you've locked yourself out. |
 
 Create a `.env.local` file in the project root:
 
@@ -515,8 +534,8 @@ Appetizer stores its persistent state in the `data/` directory (created automati
 | `data/<name>.yaml` | Per-page scene (background, widgets, toolbar style). One file per page; the filename matches the page `name` field. |
 | `data/users.yaml` | User accounts (usernames, bcrypt hashes, roles, and granted permissions). |
 | `data/settings.yaml` | App settings (e.g. `forceLogin`). |
-| `data/.key` | Encryption key for the secrets store. Auto-generated on first use. |
-| `data/keys.enc` | Encrypted secret keys store. |
+| `data/.key` | Encryption key for the secrets store. Auto-generated on first use. Back it up with the rest of `data/`. |
+| `data/keys.enc` | Secret keys, encrypted with AES-256-GCM. |
 
 Do not commit the `data/` directory. It contains credentials and secrets.
 
@@ -1175,3 +1194,9 @@ widgets:
 - A **floating app** has no `parentId`. Its `x` and `y` position it on the canvas. It may also include a `feed` config.
 - In a grid, `cellIndex` is `row * columns + column`, zero-based, reading left-to-right, top-to-bottom.
 - In a gutters layout, `cellIndex` is `0` for the left/top gutter, `1` for the main area and `2` for the right/bottom gutter, whichever gutters are switched on.
+
+---
+
+## License
+
+Appetizer is released under the [MIT License](LICENSE).

@@ -13,7 +13,7 @@ export default async function SettingsPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Settings">Who can reach the dashboard, and where admin rights work from.</PageHeader>
+      <PageHeader title="Settings">Who can reach the dashboard, where admin rights work from, and how search works.</PageHeader>
       <SettingsManager
         settings={settings}
         clientIp={viewer.clientIp}

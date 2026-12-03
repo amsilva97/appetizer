@@ -13,6 +13,7 @@ const config: PermissionsConfig = {
 const allowlistOn: AppSettings = {
   forceLogin: false,
   adminIpAllowlist: { enabled: true, entries: ["10.0.0.0/8"] },
+  search: { engine: "duckduckgo", customUrl: "" },
 };
 
 const user = (extra: Partial<AppUser>): AppUser => ({
