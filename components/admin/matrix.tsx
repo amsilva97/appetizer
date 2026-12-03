@@ -23,6 +23,7 @@ export const CAPABILITY_COLUMNS = ADMIN_AREAS.flatMap((area) =>
 );
 
 const GROUP_TH = "px-2 py-2 text-[11px] font-semibold uppercase tracking-wider text-fg-subtle border-b border-line whitespace-nowrap text-center";
+const TAG_TH = "px-3 py-2 text-xs font-medium text-fg-muted border-b border-l border-line text-center";
 const SUB_TH = "px-0 py-1.5 text-[11px] font-mono font-semibold text-fg-subtle border-b border-line text-center w-8 min-w-8";
 export const STICKY_TH = "sticky left-0 z-10 bg-surface px-4 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-fg-subtle border-b border-r border-line whitespace-nowrap";
 export const STICKY_TD = "sticky left-0 z-10 bg-surface px-4 py-2.5 border-b border-r border-line whitespace-nowrap";
@@ -30,29 +31,12 @@ export const CELL = "border-b border-line text-center p-0 h-10";
 /** Divider before each area so the groups read as blocks. */
 export const groupEdge = (i: number) => (i % CRUD_ACTIONS.length === 0 ? "border-l border-line" : "");
 
-/**
- * Two header rows: area names over their R W U D columns, then (optionally)
- * a "View permissions" block with one column per permission.
- */
-export function MatrixHeader({
-  rowLabel,
-  permissions = [],
-  extraGroups = [],
-}: {
-  rowLabel: string;
-  permissions?: Permission[];
-  /** Extra column groups before the capabilities, e.g. roles in the user matrix. */
-  extraGroups?: { label: string; columns: { id: string; label: string; title?: string }[] }[];
-}) {
+/** Two header rows: admin area names over their R W U D columns. */
+export function MatrixHeader({ rowLabel }: { rowLabel: string }) {
   return (
     <thead>
       <tr>
         <th rowSpan={2} className={STICKY_TH}>{rowLabel}</th>
-        {extraGroups.map((g) =>
-          g.columns.length ? (
-            <th key={g.label} colSpan={g.columns.length} className={`${GROUP_TH} border-l`}>{g.label}</th>
-          ) : null
-        )}
         {ADMIN_AREAS.map((area) => (
           <th
             key={area}
@@ -63,18 +47,8 @@ export function MatrixHeader({
             {ADMIN_AREA_INFO[area].label}
           </th>
         ))}
-        {permissions.length > 0 && (
-          <th colSpan={permissions.length} className={`${GROUP_TH} border-l`}>View permissions</th>
-        )}
       </tr>
       <tr>
-        {extraGroups.flatMap((g) =>
-          g.columns.map((c, i) => (
-            <th key={`${g.label}-${c.id}`} title={c.title ?? c.label} className={`${SUB_TH} px-2 w-auto font-sans normal-case ${i === 0 ? "border-l border-line" : ""}`}>
-              {c.label}
-            </th>
-          ))
-        )}
         {CAPABILITY_COLUMNS.map(({ cap, action, help }, i) => (
           <th
             key={cap}
@@ -84,13 +58,38 @@ export function MatrixHeader({
             {ACTION_LETTER[action]}
           </th>
         ))}
-        {permissions.map((p, i) => (
-          <th key={p.id} title={p.id} className={`${SUB_TH} px-2 w-auto font-sans normal-case ${i === 0 ? "border-l border-line" : ""}`}>
-            {p.label}
-          </th>
-        ))}
       </tr>
     </thead>
+  );
+}
+
+/** One header row with a column per view tag. */
+export function TagHeader({ rowLabel, tags }: { rowLabel: string; tags: Permission[] }) {
+  return (
+    <thead>
+      <tr>
+        <th className={STICKY_TH}>{rowLabel}</th>
+        {tags.length === 0 ? (
+          <th className={`${TAG_TH} text-left font-normal text-fg-subtle`}>No view tags yet</th>
+        ) : (
+          tags.map((t) => (
+            <th key={t.id} title={t.id} className={`${TAG_TH} min-w-24`}>
+              {t.label}
+            </th>
+          ))
+        )}
+      </tr>
+    </thead>
+  );
+}
+
+/** A small titled divider inside a panel, e.g. "Can see" above a table. */
+export function SubHeading({ title, hint }: { title: string; hint?: string }) {
+  return (
+    <div className="px-6 pt-5 pb-2 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+      <h3 className="text-xs font-semibold uppercase tracking-wider text-fg">{title}</h3>
+      {hint && <p className="text-xs text-fg-subtle">{hint}</p>}
+    </div>
   );
 }
 

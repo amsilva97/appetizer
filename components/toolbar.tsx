@@ -74,8 +74,8 @@ function PageSettingsPopover({ page, availablePermissions, onClose, onUpdate, on
 
       {availablePermissions.length > 0 && (
         <div className="flex flex-col gap-1.5">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">Required permissions</p>
-          <p className="text-[10px] text-zinc-600 leading-snug">Who can see this page tab.</p>
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">Required view tags</p>
+          <p className="text-[10px] text-zinc-600 leading-snug">Only people holding every ticked tag see this page. None ticked: everyone sees it.</p>
           <div className="flex flex-col gap-1.5 mt-1">
             {availablePermissions.map((p) => (
               <label key={p.id} className="flex items-center gap-2 cursor-pointer">
