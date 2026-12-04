@@ -1,14 +1,16 @@
 "use client";
 
-import { useActionState } from "react";
+import { startTransition, useActionState, useState } from "react";
 import {
   updateAllowlistAction,
   updateForceLoginAction,
+  updateSearchAction,
   type SettingsActionState,
 } from "@/app/admin/settings/actions";
 import type { AppSettings } from "@/lib/auth/settings";
 import { Button } from "@/components/ui/button";
 import { Badge, Notice, Panel } from "@/components/admin/admin-ui";
+import { SEARCH_ENGINES, type SearchSettings } from "@/lib/search";
 
 const INITIAL: SettingsActionState = {};
 
@@ -135,6 +137,70 @@ function AllowlistPanel({ allowlist, clientIp, clientAllowed, trustedProxies, ov
   );
 }
 
+const FIELD_CLS =
+  "w-full px-3 py-2.5 text-sm text-fg bg-surface-2 border border-line rounded-lg placeholder:text-fg-subtle focus:outline-none focus:ring-2 focus:ring-brand/20 focus:border-brand/60 transition-colors disabled:opacity-60";
+
+function SearchPanel({ search, canUpdate }: { search: SearchSettings; canUpdate: boolean }) {
+  const [state, action, pending] = useActionState(updateSearchAction, INITIAL);
+  const [engine, setEngine] = useState(search.engine);
+  const [customUrl, setCustomUrl] = useState(search.customUrl);
+
+  return (
+    <Panel
+      heading="Search"
+      subheading="The search bar (toolbar button, / or Ctrl K) finds apps on every page the viewer can see. When nothing matches, it can search the web."
+    >
+      {/* Submitted by hand, not via action=: React resets a form after its action,
+          which would put the select back to its first value and clear the URL. */}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          const data = new FormData(e.currentTarget);
+          startTransition(() => action(data));
+        }}
+        className="p-6 flex flex-col gap-4"
+      >
+        <label className="flex flex-col gap-1.5">
+          <span className="text-sm font-medium text-fg">Web search</span>
+          <select
+            name="engine"
+            value={engine}
+            onChange={(e) => setEngine(e.target.value as SearchSettings["engine"])}
+            disabled={!canUpdate}
+            className={FIELD_CLS}
+          >
+            {SEARCH_ENGINES.map((e) => (
+              <option key={e.id} value={e.id}>{e.label}</option>
+            ))}
+          </select>
+        </label>
+
+        {engine === "custom" && (
+          <label className="flex flex-col gap-1.5">
+            <span className="text-sm font-medium text-fg">Custom search URL</span>
+            <input
+              name="customUrl"
+              value={customUrl}
+              onChange={(e) => setCustomUrl(e.target.value)}
+              disabled={!canUpdate}
+              placeholder="https://search.example.com/?q=%s"
+              className={`${FIELD_CLS} font-mono`}
+            />
+            <span className="text-xs text-fg-subtle">Put <code className="font-mono">%s</code> where the search words go, e.g. a SearXNG instance.</span>
+          </label>
+        )}
+
+        <Notice error={state.error} success={state.success} />
+        {canUpdate && (
+          <div>
+            <Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save search"}</Button>
+          </div>
+        )}
+      </form>
+    </Panel>
+  );
+}
+
 interface Props {
   settings: AppSettings;
   clientIp: string | null;
@@ -157,6 +223,7 @@ export default function SettingsManager(props: Props) {
         overriddenByEnv={props.overriddenByEnv}
         canEdit={props.canEditAllowlist}
       />
+      <SearchPanel search={props.settings.search} canUpdate={props.canUpdate} />
     </>
   );
 }

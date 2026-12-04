@@ -21,7 +21,7 @@ export default function WidgetPermissionsFields({ permissions, onChange, availab
     return (
       <div className="flex flex-col gap-3">
         <p className="text-xs text-zinc-500 leading-relaxed">
-          No permissions defined yet.{" "}
+          No view tags yet.{" "}
           <a href="/admin/permissions" className="text-brand hover:text-brand/80 transition-colors">
             Create some
           </a>{" "}
@@ -34,8 +34,8 @@ export default function WidgetPermissionsFields({ permissions, onChange, availab
   return (
     <div className="flex flex-col gap-4">
       <p className="text-[11px] text-zinc-500 leading-relaxed">
-        Only users with at least one matching permission will see this widget.
-        Leave all unchecked to make it visible to everyone.
+        Only people holding every ticked view tag see this widget.
+        Leave all unticked to show it to everyone who can see the page.
       </p>
       <div className="flex flex-col gap-2">
         {available.map((p) => (

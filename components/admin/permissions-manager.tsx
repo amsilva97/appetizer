@@ -10,7 +10,7 @@ import {
   type PermissionActionState,
 } from "@/app/admin/permissions/actions";
 import { saveUserAccessAction, type UserActionState } from "@/app/admin/users/actions";
-import type { Capability, PermissionsConfig, Role } from "@/types/permissions";
+import { BUILTIN_PERMISSIONS, type Capability, type PermissionsConfig, type Role } from "@/types/permissions";
 import type { PublicUser } from "@/lib/auth/users";
 import type { EffectiveAccess } from "@/lib/auth/effective";
 import { Button } from "@/components/ui/button";
@@ -36,6 +36,8 @@ import {
   Mark,
   NotApplicable,
   STICKY_TD,
+  SubHeading,
+  TagHeader,
   groupEdge,
 } from "@/components/admin/matrix";
 
@@ -76,7 +78,7 @@ function RoleMatrix({ config, abilities }: { config: PermissionsConfig; abilitie
   return (
     <Panel
       heading="Roles"
-      subheading="What each role grants: admin areas (read, write, update, delete) and which pages and widgets holders can see."
+      subheading="A role is a bundle: which tagged pages its holders can see, and which admin areas they can change. Most roles only need the first part."
       actions={
         abilities.rolesUpdate && roles.length > 0 ? (
           <>
@@ -107,28 +109,40 @@ function RoleMatrix({ config, abilities }: { config: PermissionsConfig; abilitie
         onChange={() => setDirty(true)}
       >
         {roles.map((r) => <input key={r.id} type="hidden" name="roles" value={r.id} />)}
-        <Table>
-          <MatrixHeader rowLabel="Role" permissions={permissions} />
-          <tbody>
-            {roles.length === 0 ? (
-              <EmptyRow colSpan={1 + CAPABILITY_COLUMNS.length + permissions.length}>No roles yet. Add one below.</EmptyRow>
-            ) : (
-              roles.map((role) => (
-                <RoleMatrixRow
-                  key={role.id}
-                  role={role}
-                  permissions={permissions.map((p) => p.id)}
-                  capEditable={capEditable}
-                  permEditable={abilities.rolesUpdate}
-                  canDelete={abilities.rolesDelete && (abilities.isAdmin || (role.capabilities ?? []).every((c) => held.has(c)))}
-                  deletePending={deletePending}
-                />
-              ))
-            )}
-          </tbody>
-        </Table>
+        {roles.length === 0 ? (
+          <p className="px-6 py-6 text-sm text-fg-subtle">No roles yet. Add one below.</p>
+        ) : (
+          <>
+            <SubHeading title="Can see" hint="Pages and widgets carrying these tags." />
+            <Table>
+              <TagHeader rowLabel="Role" tags={permissions} />
+              <tbody>
+                {roles.map((role) => (
+                  <RoleTagRow
+                    key={role.id}
+                    role={role}
+                    tags={permissions.map((p) => p.id)}
+                    editable={abilities.rolesUpdate}
+                    canDelete={abilities.rolesDelete && (abilities.isAdmin || (role.capabilities ?? []).every((c) => held.has(c)))}
+                    deletePending={deletePending}
+                  />
+                ))}
+              </tbody>
+            </Table>
+
+            <SubHeading title="Can change" hint="Admin screens holders can use. Leave a row empty for a view-only role." />
+            <Table>
+              <MatrixHeader rowLabel="Role" />
+              <tbody>
+                {roles.map((role) => (
+                  <RoleCapabilityRow key={role.id} role={role} capEditable={capEditable} />
+                ))}
+              </tbody>
+            </Table>
+            <MatrixLegend />
+          </>
+        )}
       </form>
-      <MatrixLegend />
 
       {abilities.rolesWrite && (
         <form action={addAction} className="px-6 py-4 border-t border-line flex flex-col gap-3">
@@ -152,47 +166,76 @@ function RoleMatrix({ config, abilities }: { config: PermissionsConfig; abilitie
   );
 }
 
-function RoleMatrixRow({
+function RoleName({ role, canDelete, deletePending }: { role: Role; canDelete: boolean; deletePending: boolean }) {
+  return (
+    <div className="flex items-center gap-2">
+      <div className="min-w-0">
+        <p className="text-sm font-medium text-fg">{role.label}</p>
+        <p className="text-xs font-mono text-fg-subtle">{role.id}</p>
+      </div>
+      {canDelete && (
+        <button
+          type="submit"
+          form="delete-role"
+          name="id"
+          value={role.id}
+          disabled={deletePending}
+          className={`${ICON_BTN_DANGER} ml-auto`}
+          aria-label={`Delete role ${role.label}`}
+          onClick={(e) => {
+            if (!confirm(`Delete role "${role.label}"? Users lose what it grants.`)) e.preventDefault();
+          }}
+        >
+          <TrashIcon />
+        </button>
+      )}
+    </div>
+  );
+}
+
+function RoleTagRow({
   role,
-  permissions,
-  capEditable,
-  permEditable,
+  tags,
+  editable,
   canDelete,
   deletePending,
 }: {
   role: Role;
-  permissions: string[];
-  capEditable: (cap: Capability) => boolean;
-  permEditable: boolean;
+  tags: string[];
+  editable: boolean;
   canDelete: boolean;
   deletePending: boolean;
 }) {
+  return (
+    <tr className={ROW}>
+      <td className={STICKY_TD}>
+        <RoleName role={role} canDelete={canDelete} deletePending={deletePending} />
+      </td>
+      {tags.length === 0 && <td className={`${CELL} border-l border-line`} />}
+      {tags.map((t) => (
+        <td key={t} className={`${CELL} border-l border-line`}>
+          <input
+            type="checkbox"
+            name="grant"
+            value={`${role.id}|perm|${t}`}
+            defaultChecked={role.permissions.includes(t)}
+            disabled={!editable}
+            aria-label={`${role.label} can see ${t}`}
+            className={CHECKBOX}
+          />
+        </td>
+      ))}
+    </tr>
+  );
+}
+
+function RoleCapabilityRow({ role, capEditable }: { role: Role; capEditable: (cap: Capability) => boolean }) {
   const caps = new Set(role.capabilities ?? []);
   return (
     <tr className={ROW}>
       <td className={STICKY_TD}>
-        <div className="flex items-center gap-2">
-          <div className="min-w-0">
-            <p className="text-sm font-medium text-fg">{role.label}</p>
-            <p className="text-xs font-mono text-fg-subtle">{role.id}</p>
-          </div>
-          {canDelete && (
-            <button
-              type="submit"
-              form="delete-role"
-              name="id"
-              value={role.id}
-              disabled={deletePending}
-              className={`${ICON_BTN_DANGER} ml-auto`}
-              aria-label={`Delete role ${role.label}`}
-              onClick={(e) => {
-                if (!confirm(`Delete role "${role.label}"? Users lose what it grants.`)) e.preventDefault();
-              }}
-            >
-              <TrashIcon />
-            </button>
-          )}
-        </div>
+        <p className="text-sm font-medium text-fg">{role.label}</p>
+        {caps.size === 0 && <p className="text-xs text-fg-subtle">View only</p>}
       </td>
       {CAPABILITY_COLUMNS.map(({ cap, help }, i) =>
         help ? (
@@ -213,19 +256,6 @@ function RoleMatrixRow({
           <NotApplicable key={cap} edge={groupEdge(i)} />
         )
       )}
-      {permissions.map((p, i) => (
-        <td key={p} className={`${CELL} ${i === 0 ? "border-l border-line" : ""}`}>
-          <input
-            type="checkbox"
-            name="grant"
-            value={`${role.id}|perm|${p}`}
-            defaultChecked={role.permissions.includes(p)}
-            disabled={!permEditable}
-            aria-label={`${role.label}: view ${p}`}
-            className={CHECKBOX}
-          />
-        </td>
-      ))}
     </tr>
   );
 }
@@ -246,8 +276,8 @@ function PermissionsTable({
 
   return (
     <Panel
-      heading="View permissions"
-      subheading="Tags you put on pages and widgets. Someone sees a page or widget only if they hold every tag on it."
+      heading="View tags"
+      subheading="Labels that hide pages and widgets. Put a tag on a page or widget and only people holding it (through a role or directly) can see it."
     >
       {(deleteState.error || deleteState.success) && (
         <div className="px-6 pt-4"><Notice error={deleteState.error} success={deleteState.success} /></div>
@@ -255,29 +285,34 @@ function PermissionsTable({
       <Table>
         <thead>
           <tr>
-            <th className={TH}>Permission</th>
+            <th className={TH}>Tag</th>
             <th className={TH}>ID</th>
-            <th className={`${TH} text-right`}>Roles</th>
-            <th className={`${TH} text-right`}>Users</th>
-            <th className={`${TH} text-right`}>Pages</th>
+            <th className={`${TH} text-right`} title="Roles that include this tag">In roles</th>
+            <th className={`${TH} text-right`} title="Users given this tag directly">Given directly</th>
+            <th className={`${TH} text-right`} title="Pages that require this tag">On pages</th>
             <th className={TH}><span className="sr-only">Actions</span></th>
           </tr>
         </thead>
         <tbody>
           {config.permissions.length === 0 ? (
-            <EmptyRow colSpan={6}>No permissions yet.</EmptyRow>
+            <EmptyRow colSpan={6}>No view tags yet.</EmptyRow>
           ) : (
             config.permissions.map((p) => {
               const u = usage[p.id] ?? { roles: 0, users: 0, pages: 0 };
               return (
                 <tr key={p.id} className={ROW}>
-                  <td className={`${TD} font-medium text-fg`}>{p.label}</td>
+                  <td className={`${TD} font-medium text-fg`}>
+                    {p.label}
+                    {BUILTIN_PERMISSIONS.some((b) => b.id === p.id) && (
+                      <span className="ml-2"><Badge label="Built in" title="Can't be deleted" /></span>
+                    )}
+                  </td>
                   <td className={`${TD} font-mono text-xs text-fg-subtle`}>{p.id}</td>
                   <td className={`${TD} text-right tabular-nums text-fg-muted`}>{u.roles}</td>
                   <td className={`${TD} text-right tabular-nums text-fg-muted`}>{u.users}</td>
                   <td className={`${TD} text-right tabular-nums text-fg-muted`}>{u.pages}</td>
                   <td className={`${TD} text-right w-12`}>
-                    {abilities.rolesDelete && (
+                    {abilities.rolesDelete && !BUILTIN_PERMISSIONS.some((b) => b.id === p.id) && (
                       <form
                         action={deleteAction}
                         onSubmit={(e) => {
@@ -302,7 +337,7 @@ function PermissionsTable({
           <Notice error={state.error} success={state.success} />
           <div className="flex flex-wrap items-end gap-3">
             <label className="flex flex-col gap-1.5 w-56">
-              <span className="text-xs font-medium text-fg-muted">New permission</span>
+              <span className="text-xs font-medium text-fg-muted">New view tag</span>
               <input name="label" type="text" placeholder="Media access" className={INPUT} />
             </label>
             <label className="flex flex-col gap-1.5 w-44">
@@ -310,7 +345,7 @@ function PermissionsTable({
               <input name="id" type="text" placeholder="media" className={INPUT} />
             </label>
             <Button type="submit" variant="secondary" disabled={pending}>
-              {pending ? "Adding…" : "Add permission"}
+              {pending ? "Adding…" : "Add tag"}
             </Button>
           </div>
         </form>
@@ -344,7 +379,7 @@ function UserAccessMatrix({
   return (
     <Panel
       heading="User access"
-      subheading="Give people roles, or view permissions directly. Admins have everything and aren't listed."
+      subheading="Give people roles. You can also hand out a single view tag without a role. Admin accounts have everything and aren't listed."
       actions={
         abilities.usersUpdate && people.length > 0 && cols > 0 ? (
           <>
@@ -384,7 +419,7 @@ function UserAccessMatrix({
                 {config.permissions.map((p, i) => (
                   <th key={p.id} title={p.id} className={`px-3 py-2 text-xs font-medium text-fg-muted border-b border-line whitespace-nowrap text-center ${i === 0 ? "border-l" : ""}`}>
                     {p.label}
-                    <span className="block text-[10px] uppercase tracking-wider text-fg-subtle">view</span>
+                    <span className="block text-[10px] uppercase tracking-wider text-fg-subtle">tag</span>
                   </th>
                 ))}
               </tr>
@@ -393,7 +428,7 @@ function UserAccessMatrix({
               {people.length === 0 ? (
                 <EmptyRow colSpan={1 + cols}>No non-admin users.</EmptyRow>
               ) : cols === 0 ? (
-                <EmptyRow colSpan={1}>Create roles or permissions first.</EmptyRow>
+                <EmptyRow colSpan={1}>Create a role or view tag first.</EmptyRow>
               ) : (
                 people.map((u) => {
                   const roles = u.roles ?? [];
@@ -433,7 +468,7 @@ function UserAccessMatrix({
                             value={`${u.username}|perm|${p.id}`}
                             defaultChecked={perms.includes(p.id)}
                             disabled={!editable(u)}
-                            aria-label={`${u.username}: view ${p.label}`}
+                            aria-label={`${u.username}: tag ${p.label}`}
                             className={CHECKBOX}
                           />
                         </td>
@@ -453,48 +488,84 @@ function UserAccessMatrix({
 // ── Effective access ──────────────────────────────────────────────────────────
 
 function EffectiveAccessMatrix({ rows, config }: { rows: EffectiveAccess[]; config: PermissionsConfig }) {
+  const tags = config.permissions;
   return (
     <Panel
       heading="Who can do what"
-      subheading="Everything each person ends up with, from their account type, roles and direct grants. Hover a dot to see where it comes from. Admin rights also depend on the IP allowlist in Settings."
+      subheading="What each person ends up with from their account type, roles and direct tags. Hover a dot to see where it comes from. Admin rights also depend on the IP allowlist in Settings."
     >
-      <Table>
-        <MatrixHeader rowLabel="User" permissions={config.permissions} />
-        <tbody>
-          {rows.length === 0 ? (
-            <EmptyRow colSpan={1 + CAPABILITY_COLUMNS.length + config.permissions.length}>No users.</EmptyRow>
-          ) : (
-            rows.map((r) => (
-              <tr key={r.username} className={`${ROW} ${r.disabled ? "opacity-50" : ""}`}>
-                <td className={STICKY_TD}>
-                  <span className="font-medium text-fg">{r.username}</span>
-                  <span className="ml-2">
-                    {r.isAdmin ? <Badge label="Admin" variant="brand" /> : r.disabled ? <Badge label="Disabled" variant="red" /> : null}
-                  </span>
-                </td>
-                {CAPABILITY_COLUMNS.map(({ cap, help }, i) =>
-                  help ? (
-                    <Mark key={cap} on={!r.disabled && cap in r.capabilities} source={r.capabilities[cap]} edge={groupEdge(i)} />
-                  ) : (
-                    <NotApplicable key={cap} edge={groupEdge(i)} />
-                  )
-                )}
-                {config.permissions.map((p, i) => (
-                  <Mark
-                    key={p.id}
-                    on={!r.disabled && (r.isAdmin || p.id in r.permissions)}
-                    source={r.isAdmin ? "admin" : r.permissions[p.id]}
-                    edge={i === 0 ? "border-l border-line" : ""}
-                  />
-                ))}
-              </tr>
-            ))
-          )}
-        </tbody>
-      </Table>
-      <MatrixLegend />
+      {rows.length === 0 ? (
+        <p className="px-6 py-6 text-sm text-fg-subtle">No users.</p>
+      ) : (
+        <>
+          <SubHeading title="Sees" hint="Untagged pages are visible to everyone and aren't shown." />
+          <Table>
+            <TagHeader rowLabel="User" tags={tags} />
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.username} className={`${ROW} ${r.disabled ? "opacity-50" : ""}`}>
+                  <EffectiveName row={r} />
+                  {tags.length === 0 && <td className={`${CELL} border-l border-line`} />}
+                  {tags.map((t) => (
+                    <Mark
+                      key={t.id}
+                      on={!r.disabled && (r.seesAll || t.id in r.permissions)}
+                      source={tagSource(r, t.id)}
+                      edge="border-l border-line"
+                    />
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+
+          <SubHeading title="Can change" />
+          <Table>
+            <MatrixHeader rowLabel="User" />
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.username} className={`${ROW} ${r.disabled ? "opacity-50" : ""}`}>
+                  <EffectiveName row={r} />
+                  {CAPABILITY_COLUMNS.map(({ cap, help }, i) =>
+                    help ? (
+                      <Mark key={cap} on={!r.disabled && cap in r.capabilities} source={r.capabilities[cap]} edge={groupEdge(i)} />
+                    ) : (
+                      <NotApplicable key={cap} edge={groupEdge(i)} />
+                    )
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+          <MatrixLegend />
+        </>
+      )}
     </Panel>
   );
+}
+
+function EffectiveName({ row }: { row: EffectiveAccess }) {
+  return (
+    <td className={STICKY_TD}>
+      <span className="font-medium text-fg">{row.username}</span>
+      <span className="ml-2">
+        {row.isAdmin ? (
+          <Badge label="Admin" variant="brand" />
+        ) : row.disabled ? (
+          <Badge label="Disabled" variant="red" />
+        ) : row.seesAll ? (
+          <Badge label="Sees every page" title="Has Pages → Read or the Admin read-only tag" />
+        ) : null}
+      </span>
+    </td>
+  );
+}
+
+/** Where a person's access to a tag comes from, for the hover text. */
+function tagSource(row: EffectiveAccess, tag: string): string | undefined {
+  if (row.isAdmin) return "admin";
+  if (tag in row.permissions) return row.permissions[tag];
+  return row.seesAll ? "sees every page" : undefined;
 }
 
 // ── Main ──────────────────────────────────────────────────────────────────────
@@ -510,8 +581,8 @@ interface Props {
 export default function PermissionsManager({ config, users, effective, usage, abilities }: Props) {
   return (
     <>
-      <RoleMatrix config={config} abilities={abilities} />
       <PermissionsTable config={config} usage={usage} abilities={abilities} />
+      <RoleMatrix config={config} abilities={abilities} />
       {abilities.usersRead && <UserAccessMatrix config={config} users={users} abilities={abilities} />}
       {abilities.usersRead && <EffectiveAccessMatrix rows={effective} config={config} />}
     </>

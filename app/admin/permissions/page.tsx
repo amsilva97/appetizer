@@ -6,6 +6,7 @@ import { effectiveAccess, permissionUsage } from "@/lib/auth/effective";
 import { readIndex } from "@/lib/data/layouts";
 import PermissionsManager from "@/components/admin/permissions-manager";
 import { PageHeader } from "@/components/admin/admin-ui";
+import AccessGuide from "@/components/admin/access-guide";
 
 export const instant = false;
 
@@ -20,13 +21,9 @@ export default async function PermissionsPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Roles & permissions">
-        <p>
-          <strong className="text-fg font-medium">Roles</strong> bundle two kinds of access:{" "}
-          <strong className="text-fg font-medium">admin capabilities</strong> (read, write, update and delete for each
-          admin area) and <strong className="text-fg font-medium">view permissions</strong> (tags that decide which pages
-          and widgets someone sees). Give roles to users, then check the result in <em>Who can do what</em>.
-        </p>
+        <p>Decide who sees which pages and widgets, and who can change things in the admin area.</p>
       </PageHeader>
+      <AccessGuide />
       <PermissionsManager
         config={config}
         users={users}

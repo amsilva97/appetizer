@@ -1,6 +1,6 @@
 import type { AppUser, PublicUser } from "@/lib/auth/users";
 import type { PageMeta } from "@/types/permissions";
-import { ALL_CAPABILITIES, type Capability, type PermissionsConfig } from "@/types/permissions";
+import { ADMIN_READ_PERMISSION, ALL_CAPABILITIES, type Capability, type PermissionsConfig } from "@/types/permissions";
 
 export interface EffectiveAccess {
   username: string;
@@ -10,6 +10,8 @@ export interface EffectiveAccess {
   capabilities: Partial<Record<Capability, string>>;
   /** view permission id -> where it comes from ("direct" and/or role labels) */
   permissions: Record<string, string>;
+  /** Sees every page and widget whatever its tags (admin, pages:read or admin-read). */
+  seesAll: boolean;
 }
 
 function add(map: Record<string, string>, key: string, source: string) {
@@ -38,7 +40,8 @@ export function effectiveAccess(users: (AppUser | PublicUser)[], config: Permiss
       }
     }
 
-    return { username: u.username, isAdmin, disabled: u.disabled, capabilities, permissions };
+    const seesAll = isAdmin || "pages:read" in capabilities || ADMIN_READ_PERMISSION in permissions;
+    return { username: u.username, isAdmin, disabled: u.disabled, capabilities, permissions, seesAll };
   });
 }
 
